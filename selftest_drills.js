@@ -385,4 +385,91 @@ const GEN = {
       ...mkChoice(S(x2), [x1, (a * x1 + c) % m === x2 ? x1 + 1 : x2, (a * x1 + c), (a * x1) % m, (a * x2 + c) % m, (x2 + 1) % m, a * x1 + c - m].map(S)),
       work: `x<sub>1</sub> = (${a}·${x0} + ${c}) mod ${m} = ${a * x0 + c} mod ${m} = ${x1}; x<sub>2</sub> = (${a}·${x1} + ${c}) mod ${m} = ${a * x1 + c} mod ${m} = ${x2}.`};
   },
+  // ---- added: lecture chapters 7, 8 (syllabus §9) and 9 (syllabus §10) ----
+  'd-shock-ratio': () => {
+    const G = [['5/3', 5, 3], ['7/5', 7, 5], ['4/3', 4, 3], ['2', 2, 1], ['3/2', 3, 2], ['5/4', 5, 4], ['6/5', 6, 5]];
+    const [gt, n, d] = pick(G), g = n / d, f = x => fmt(+x.toFixed(4));
+    if (Math.random() < 0.5) {
+      const M = pick([1.5, 2, 3, 4, 5]), M2 = M * M;
+      const r = (g + 1) * M2 / ((g - 1) * M2 + 2);
+      return {q: `Plane-parallel shock in an ideal gas with γ = ${gt} (same γ on both sides) and shock Mach number ℳ<sub>1</sub> = ${M}. The Rankine–Hugoniot jump conditions give ρ<sub>2</sub>/ρ<sub>1</sub> = (γ+1)ℳ<sub>1</sub>² / ((γ−1)ℳ<sub>1</sub>² + 2). What is the density ratio ρ<sub>2</sub>/ρ<sub>1</sub> (post-shock over pre-shock)?`,
+        ...mkChoice(f(r), [f(M2), f((g + 1) / (g - 1)), f((g + 1) * M2 / ((g - 1) * M2)), f(1 / r), f((g - 1) * M2 / ((g + 1) * M2 + 2))]),
+        work: `ℳ<sub>1</sub>² = ${f(M2)}; numerator (γ+1)ℳ² = ${f((g + 1) * M2)}; denominator (γ−1)ℳ² + 2 = ${f((g - 1) * M2 + 2)}; ratio = ${f(r)} (below the strong-shock limit (γ+1)/(γ−1) = ${f((g + 1) / (g - 1))}).`};
+    }
+    const lim = (n + d) / (n - d);
+    return {q: `Rankine–Hugoniot jump conditions for a shock in an ideal gas with γ = ${gt}: the density ratio is ρ<sub>2</sub>/ρ<sub>1</sub> = (γ+1)ℳ<sub>1</sub>² / ((γ−1)ℳ<sub>1</sub>² + 2). What value does ρ<sub>2</sub>/ρ<sub>1</sub> approach for a very strong shock (ℳ<sub>1</sub> → ∞)?`,
+      ...mkChoice(f(lim), [f((n - d) / (n + d)), f(g + 1), f(g / (g - 1)), f((g + 1) / (2 * g)), f(2 / (g - 1)), f(lim + 1)]),
+      work: `For ℳ<sub>1</sub> → ∞ the “+2” is negligible: ρ<sub>2</sub>/ρ<sub>1</sub> → (γ+1)/(γ−1) = (${gt}+1)/(${gt}−1) = ${f(lim)} (4 for γ = 5/3).`};
+  },
+  'd-shock-pressure': () => {
+    const G = [['5/3', 5, 3], ['7/5', 7, 5], ['4/3', 4, 3], ['2', 2, 1], ['3/2', 3, 2]];
+    const [gt, n, d] = pick(G), g = n / d, M = pick([1.5, 2, 3, 4, 5]), M2 = M * M, f = x => fmt(+x.toFixed(4));
+    const r = (2 * g * M2 - (g - 1)) / (g + 1);
+    return {q: `Plane-parallel shock in an ideal gas with γ = ${gt} and shock Mach number ℳ<sub>1</sub> = ${M}. The Rankine–Hugoniot jump conditions give P<sub>2</sub>/P<sub>1</sub> = (2γℳ<sub>1</sub>² − (γ−1)) / (γ+1). What is the pressure ratio P<sub>2</sub>/P<sub>1</sub>?`,
+      ...mkChoice(f(r), [f(M2), f(2 * g * M2 / (g + 1)), f((2 * g * M2 + (g - 1)) / (g + 1)), f((2 * g * M2 - (g - 1)) / (g - 1)), f(1 / r), f((g + 1) * M2 / ((g - 1) * M2 + 2))]),
+      work: `2γℳ<sub>1</sub>² = ${f(2 * g * M2)}; minus (γ−1) = ${f(g - 1)} gives ${f(2 * g * M2 - (g - 1))}; divide by γ+1 = ${f(g + 1)}: ${f(r)}. Unlike the density ratio, the pressure ratio is unbounded (∝ ℳ<sub>1</sub>²).`};
+  },
+  'd-cfl-maxu': () => {
+    let C, h, us, mx, ans;
+    do {
+      C = pick([0.4, 0.5, 0.8]); h = pick([0.1, 0.2, 0.5, 1]); mx = pick([2, 4, 5, 8, 10]);
+      us = shuffle([mx * pick([-1, 1]), ri(-mx + 1, mx - 1), ri(-mx + 1, mx - 1), ri(-mx + 1, mx - 1)]);
+      ans = C * h / mx;
+    } while (Math.abs(ans * 1e4 - Math.round(ans * 1e4)) > 1e-9 || us.some(u => Math.abs(u) === mx && u !== us.find(v => Math.abs(v) === mx)) || us.filter(u => Math.abs(u) === mx).length !== 1);
+    const f = x => fmt(+x.toFixed(6)), amax = Math.max(...us), mean = us.reduce((s, u) => s + Math.abs(u), 0) / us.length;
+    return {q: `Explicit upwind advection with the Courant–Friedrichs–Lewy (CFL) condition |u|Δt/h ≤ 1, run at Courant number C = ${C}: Δt = C·h/max|u|. Grid spacing h = ${h}; velocities in the cells: u = (${us.join(', ')}). What is the largest time step Δt?`,
+      ...mkChoice(f(ans), [f(C * h / Math.max(1, amax)), f(C * h / mean), f(h / mx), f(C * h * mx), f(C * h / Math.max(0.5, Math.min(...us.map(Math.abs))))]),
+      work: `max|u| = ${mx} (the largest magnitude, regardless of sign); Δt = ${C}·${h}/${mx} = ${f(ans)}.`};
+  },
+  'd-pde-parabolic': () => {
+    const [a, c] = pick([[1, 1], [1, 4], [4, 1], [1, 9], [9, 1], [2, 2], [3, 3], [2, 8], [4, 4], [1, 16], [5, 5]]);
+    const s = Math.sqrt(a * c), k = 2 * s;
+    return {q: `Second-order linear partial differential equation in x, y: ${a}·∂<sub>x</sub>²u + k·∂<sub>x</sub>∂<sub>y</sub>u + ${c}·∂<sub>y</sub>²u + (lower-order terms) = g, with a = ${a}, b = k, c = ${c} in the general form and discriminant D = b² − 4ac (elliptic for D &lt; 0, parabolic for D = 0, hyperbolic for D &gt; 0). For which positive k is the equation parabolic?`,
+      ...mkChoice(fmt(k), [s, 2 * k, 4 * a * c, k * k, a + c, 4 * s].map(fmt)),
+      work: `Parabolic means D = k² − 4·${a}·${c} = 0 ⇒ k² = ${4 * a * c} ⇒ k = ${fmt(k)}. (For k below this value D &lt; 0: elliptic; above: hyperbolic.)`};
+  },
+  'd-burgers-tshock': () => {
+    const f = x => fmt(+x.toFixed(4)), P = [0.5, 1, 2, 4];
+    const kind = ri(0, 2);
+    let q, qp, t, dist, work;
+    if (kind === 0) {
+      const u0 = ri(2, 6), s = pick(P); t = 1 / s;
+      q = `q(x) = ${u0} − ${s}·x`; qp = `q′(x) = −${s} everywhere`;
+      dist = [s, 1 / u0, u0 / s, s * u0, 1 / (2 * s)];
+      work = `q′ = −${s} is constant, so min q′ = −${s} and t<sub>shock</sub> = 1/${s} = ${f(t)}.`;
+    } else if (kind === 1) {
+      const A = pick(P), k = pick(P); t = 1 / (A * k);
+      q = `q(x) = ${A}·sin(${k}x)`; qp = `q′(x) = ${f(A * k)}·cos(${k}x)`;
+      dist = [1 / A, 1 / k, A * k, 1 / (2 * A * k), 2 / (A * k), Math.PI / (2 * A * k)];
+      work = `q′ = ${f(A * k)}·cos(${k}x) has minimum −${f(A * k)}; t<sub>shock</sub> = 1/${f(A * k)} = ${f(t)}.`;
+    } else {
+      const A = pick(P), L = pick(P); t = L / A;
+      q = `q(x) = −${A}·tanh(x/${L})`; qp = `q′(x) = −(${A}/${L})·sech²(x/${L}) ≥ −${f(A / L)}`;
+      dist = [A / L, 1 / A, 1 / L, A * L, 2 * L / A, L / (2 * A)];
+      work = `q′ = −(${A}/${L})·sech²(x/${L}) is most negative at x = 0, min q′ = −${f(A / L)}; t<sub>shock</sub> = ${f(L / A)}.`;
+    }
+    return {q: `Inviscid Burgers equation ∂<sub>t</sub>u + u ∂<sub>x</sub>u = 0 with initial condition u(x, 0) = ${q}. Characteristics first cross, forming a shock, at t<sub>shock</sub> = −1/min<sub>x</sub> q′(x). What is t<sub>shock</sub>?`,
+      ...mkChoice(f(t), dist.map(f)), work: `${qp}. ${work}`};
+  },
+  'd-upwind-update': () => {
+    let h, dt, v, C;
+    do { h = pick([0.5, 1, 2]); dt = pick([0.1, 0.2, 0.25, 0.5]); v = pick([-3, -2, -1, 1, 2, 3]); C = v * dt / h; } while (Math.abs(C) > 0.9 || Math.abs(C * 100 - Math.round(C * 100)) > 1e-9);
+    let um, u, up; do { um = ri(0, 9); u = ri(0, 9); up = ri(0, 9); } while (um === u || u === up || um === up);
+    const f = x => fmt(+x.toFixed(6)), pos = v > 0;
+    const ok = pos ? u - C * (u - um) : u - C * (up - u);
+    const wrongSide = pos ? u - C * (up - u) : u - C * (u - um);
+    const ftcs = u - C / 2 * (up - um);
+    return {q: `Linear advection ∂<sub>t</sub>u + v ∂<sub>x</sub>u = 0 solved with the first-order explicit upwind scheme (forward Euler in time, upwind difference in space). Velocity v = ${v}, Δt = ${dt}, h = ${h}, so the signed Courant number is C = vΔt/h = ${f(C)}. Current values: u<sub>i−1</sub> = ${um}, u<sub>i</sub> = ${u}, u<sub>i+1</sub> = ${up}. What is u<sub>i</sub><sup>(n+1)</sup>?`,
+      ...mkChoice(f(ok), [f(wrongSide), f(ftcs), f(pos ? u + C * (u - um) : u + C * (up - u)), f(Math.abs(C) * u), f(pos ? um : up)]),
+      work: pos ? `v &gt; 0: information comes from the left, u<sub>i</sub><sup>(n+1)</sup> = u<sub>i</sub> − C(u<sub>i</sub> − u<sub>i−1</sub>) = ${u} − ${f(C)}·(${u} − ${um}) = ${f(ok)}.`
+        : `v &lt; 0: information comes from the right (stencil reversed), u<sub>i</sub><sup>(n+1)</sup> = u<sub>i</sub> − C(u<sub>i+1</sub> − u<sub>i</sub>) = ${u} − (${f(C)})·(${up} − ${u}) = ${f(ok)}.`};
+  },
+  'd-gs-sweep': () => {
+    const h = pick([1, 2, 0.5]), s = h === 0.5 ? pick([4, 8, 12]) : ri(1, 6), h2s = h * h * s;
+    const p0 = ri(0, 9), p1 = ri(0, 9), p2 = ri(0, 9), p3 = ri(0, 9), f = fmt;
+    const n1 = (p0 + p2 - h2s) / 2, n2 = (n1 + p3 - h2s) / 2, jac2 = (p1 + p3 - h2s) / 2;
+    return {q: `1D discrete Poisson equation (Φ<sub>i+1</sub> − 2Φ<sub>i</sub> + Φ<sub>i−1</sub>)/h² = 4πGρ<sub>i</sub> with h = ${h} and 4πGρ<sub>i</sub> = ${s} in every cell. Current iterate: Φ<sub>0</sub> = ${p0} (fixed boundary), Φ<sub>1</sub> = ${p1}, Φ<sub>2</sub> = ${p2}, Φ<sub>3</sub> = ${p3} (fixed boundary). One Gauss–Seidel sweep updates Φ<sub>1</sub> first, then Φ<sub>2</sub>, using freshly updated values as soon as they are available. What is the new Φ<sub>2</sub>?`,
+      ...mkChoice(f(n2), [f(jac2), f((n1 + p3 + h2s) / 2), f(n1), f((p1 + p3) / 2 - h2s), f((n1 + p2 + p3 - h2s) / 3), f((n1 + p3 - s) / 2)]),
+      work: `Φ<sub>i</sub><sup>new</sup> = ½(Φ<sub>i+1</sub> + Φ<sub>i−1</sub> − 4πG h²ρ<sub>i</sub>), with 4πG h²ρ = ${f(h2s)}. Φ<sub>1</sub> = ½(${p2} + ${p0} − ${f(h2s)}) = ${f(n1)}; Φ<sub>2</sub> = ½(${p3} + ${f(n1)} − ${f(h2s)}) = ${f(n2)} (Jacobi would use the old Φ<sub>1</sub> = ${p1} and give ${f(jac2)}).`};
+  },
 };
