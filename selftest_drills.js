@@ -15,6 +15,7 @@ const mkChoice = (correct, cands, n = 4) => {
   return {kind: 'choice', options: opts, correct: opts.indexOf(correct)};
 };
 const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));   // integer in [a, b]
+const mn = x => String(x).replace(/-/g, '−');   // display minus sign
 const bin8 = v => (v & 255).toString(2).padStart(8, '0');
 const num = x => { const a = Math.abs(x); return (a !== 0 && (a >= 1e5 || a < 1e-3)) ? x.toExponential(2).replace(/e\+?(-?)0*(\d+)/, '×10<sup>$1$2</sup>').replace('.00', '') : (+x.toPrecision(4)).toString(); };
 const pw2 = e => `2<sup>${e < 0 ? '−' : ''}${Math.abs(e)}</sup>`;
@@ -306,7 +307,7 @@ const GEN = {
     do { C = pick([0.4, 0.5, 0.8]); dx = pick([0.1, 0.2, 0.5, 1]); v = pick([-3, -2, -1, 1, 2, 3]); cs = pick([1, 2, 3, 5, 7]); ans = C * dx / (Math.abs(v) + cs); }
     while (![2, 4, 5, 8, 10].includes(Math.abs(v) + cs) || Math.abs(ans * 1e4 - Math.round(ans * 1e4)) > 1e-9);
     const f = x => fmt(+x.toFixed(6));
-    return {q: `Courant–Friedrichs–Lewy (CFL) time step in 1D hydrodynamics: Δt = C·Δx/(|v| + c<sub>s</sub>). Take C = ${C}, Δx = ${dx}, gas velocity v = ${v}, sound speed c<sub>s</sub> = ${cs}. What is Δt?`,
+    return {q: `Courant–Friedrichs–Lewy (CFL) time step in 1D hydrodynamics: Δt = C<sub>CFL</sub>·Δx/s<sub>max</sub> with the maximum signal speed s<sub>max</sub> = |v| + c<sub>s</sub>. Take C<sub>CFL</sub> = ${C}, Δx = ${dx}, gas velocity v = ${v}, sound speed c<sub>s</sub> = ${cs}. What is Δt?`,
       ...mkChoice(f(ans), [f(C * dx / Math.abs(v)), f(C * dx / cs), f(dx / (Math.abs(v) + cs)), f(C * dx / Math.max(1, Math.abs(Math.abs(v) - cs))), f(C * dx * (Math.abs(v) + cs))]),
       work: `|v| + c<sub>s</sub> = ${Math.abs(v)} + ${cs} = ${Math.abs(v) + cs}; Δt = ${C}·${dx}/${Math.abs(v) + cs} = ${f(ans)}.`};
   },
@@ -471,5 +472,66 @@ const GEN = {
     return {q: `1D discrete Poisson equation (Φ<sub>i+1</sub> − 2Φ<sub>i</sub> + Φ<sub>i−1</sub>)/h² = 4πGρ<sub>i</sub> with h = ${h} and 4πGρ<sub>i</sub> = ${s} in every cell. Current iterate: Φ<sub>0</sub> = ${p0} (fixed boundary), Φ<sub>1</sub> = ${p1}, Φ<sub>2</sub> = ${p2}, Φ<sub>3</sub> = ${p3} (fixed boundary). One Gauss–Seidel sweep updates Φ<sub>1</sub> first, then Φ<sub>2</sub>, using freshly updated values as soon as they are available. What is the new Φ<sub>2</sub>?`,
       ...mkChoice(f(n2), [f(jac2), f((n1 + p3 + h2s) / 2), f(n1), f((p1 + p3) / 2 - h2s), f((n1 + p2 + p3 - h2s) / 3), f((n1 + p3 - s) / 2)]),
       work: `Φ<sub>i</sub><sup>new</sup> = ½(Φ<sub>i+1</sub> + Φ<sub>i−1</sub> − 4πG h²ρ<sub>i</sub>), with 4πG h²ρ = ${f(h2s)}. Φ<sub>1</sub> = ½(${p2} + ${p0} − ${f(h2s)}) = ${f(n1)}; Φ<sub>2</sub> = ½(${p3} + ${f(n1)} − ${f(h2s)}) = ${f(n2)} (Jacobi would use the old Φ<sub>1</sub> = ${p1} and give ${f(jac2)}).`};
+  },
+  'd-slope-limiter': () => {
+    const names = ['minmod', 'monotonized central (MC)', 'superbee', 'van Leer'];
+    const forms = ['max[0, min(1, r)]', 'max[0, min(2r, (1 + r)/2, 2)]', 'max[0, min(2r, 1), min(r, 2)]', '(r + |r|)/(1 + |r|)'];
+    const phis = [r => Math.max(0, Math.min(1, r)), r => Math.max(0, Math.min(2 * r, (1 + r) / 2, 2)), r => Math.max(0, Math.min(2 * r, 1), Math.min(r, 2)), r => (r + Math.abs(r)) / (1 + Math.abs(r))];
+    let k, dm, dp, dx, r, ans;
+    do {
+      k = ri(0, 3); dx = pick([1, 1, 2, 0.5]);
+      dm = ri(-3, 8); dp = Math.random() < 0.85 ? ri(1, 8) : ri(-8, -1);
+      r = dm / dp; ans = phis[k](r) * dp / dx;
+    } while (dm === 0 || dp === 0 || Math.abs(ans * 1e4 - Math.round(ans * 1e4)) > 1e-9);
+    const u0 = ri(0, 5), u1 = u0 + dm, u2 = u1 + dp, f = x => mn(fmt(+x.toFixed(6)));
+    return {q: `Piecewise linear reconstruction with the ${names[k]} slope limiter. Cell values u<sub>i−1</sub> = ${mn(u0)}, u<sub>i</sub> = ${mn(u1)}, u<sub>i+1</sub> = ${mn(u2)}, cell width Δx = ${dx}. Lecture definitions: r = (u<sub>i</sub> − u<sub>i−1</sub>)/(u<sub>i+1</sub> − u<sub>i</sub>) (backward over forward difference), σ<sub>i</sub> = φ(r)·σ<sub>+,i</sub> with σ<sub>+,i</sub> = (u<sub>i+1</sub> − u<sub>i</sub>)/Δx, and for this limiter φ(r) = ${forms[k]}. What is the limited slope σ<sub>i</sub>?`,
+      kind: 'num', ans,
+      work: `u<sub>i</sub> − u<sub>i−1</sub> = ${mn(dm)}, u<sub>i+1</sub> − u<sub>i</sub> = ${mn(dp)}, so r = ${mn(dm)}/${mn(dp)} = ${f(r)} and σ<sub>+,i</sub> = ${mn(dp)}/${dx} = ${f(dp / dx)}. φ(r) = ${f(phis[k](r))}, hence σ<sub>i</sub> = ${f(phis[k](r))}·${f(dp / dx)} = ${f(ans)}.${r <= 0 ? ' (r ≤ 0: local extremum or sign change, every limiter returns 0.)' : ''}`};
+  },
+  'd-hll-flux': () => {
+    let uL, uR, SL, SR, ans, c;
+    do {
+      uL = ri(-4, 4); uR = ri(-4, 4); c = Math.random() < 0.7 ? 1 : pick([0, 2]);
+      if (c === 1) { SL = ri(-4, -1); SR = ri(1, 4); } else if (c === 0) { SL = ri(1, 3); SR = SL + ri(1, 3); } else { SR = ri(-3, -1); SL = SR - ri(1, 3); }
+      const fL = uL * uL / 2, fR = uR * uR / 2;
+      ans = c === 1 ? (SR * fL - SL * fR + SL * SR * (uR - uL)) / (SR - SL) : c === 0 ? fL : fR;
+    } while (uL === uR || Math.abs(ans * 1e4 - Math.round(ans * 1e4)) > 1e-9);
+    const fL = uL * uL / 2, fR = uR * uR / 2, f = x => mn(fmt(+x.toFixed(6)));
+    return {q: `Harten–Lax–van Leer (HLL) solver for the scalar conservation law ∂<sub>t</sub>u + ∂<sub>x</sub>f(u) = 0 with Burgers flux f(u) = u²/2. Left and right states u<sub>L</sub> = ${mn(uL)}, u<sub>R</sub> = ${mn(uR)}; wave speed estimates S<sub>L</sub> = ${mn(SL)}, S<sub>R</sub> = ${mn(SR)}. The numerical flux at the interface x = 0 is f<sup>*</sup> = f<sub>L</sub> for S<sub>L</sub> &gt; 0, f<sup>*</sup> = f<sup>HLL</sup> = [S<sub>R</sub>f<sub>L</sub> − S<sub>L</sub>f<sub>R</sub> + S<sub>L</sub>S<sub>R</sub>(u<sub>R</sub> − u<sub>L</sub>)]/(S<sub>R</sub> − S<sub>L</sub>) for S<sub>L</sub> ≤ 0 ≤ S<sub>R</sub>, and f<sup>*</sup> = f<sub>R</sub> for S<sub>R</sub> &lt; 0. What is f<sup>*</sup>?`,
+      kind: 'num', ans,
+      work: `f<sub>L</sub> = ${mn(uL)}²/2 = ${f(fL)}, f<sub>R</sub> = ${mn(uR)}²/2 = ${f(fR)}. ` + (c === 1 ? `S<sub>L</sub> ≤ 0 ≤ S<sub>R</sub>: f<sup>HLL</sup> = [${mn(SR)}·${f(fL)} − (${mn(SL)})·${f(fR)} + (${mn(SL)})·${mn(SR)}·(${mn(uR)} − (${mn(uL)}))]/(${mn(SR)} − (${mn(SL)})) = ${f(ans)}.` : c === 0 ? `Both waves move right (S<sub>L</sub> = ${mn(SL)} &gt; 0): only the left state matters, f<sup>*</sup> = f<sub>L</sub> = ${f(ans)}.` : `Both waves move left (S<sub>R</sub> = ${mn(SR)} &lt; 0): only the right state matters, f<sup>*</sup> = f<sub>R</sub> = ${f(ans)}.`)};
+  },
+  'd-hll-state': () => {
+    let uL, uR, SL, SR, ans;
+    do {
+      uL = ri(-4, 4); uR = ri(-4, 4); SL = ri(-4, -1); SR = ri(1, 4);
+      ans = (SR * uR - SL * uL + uL * uL / 2 - uR * uR / 2) / (SR - SL);
+    } while (uL === uR || Math.abs(ans * 1e4 - Math.round(ans * 1e4)) > 1e-9);
+    const fL = uL * uL / 2, fR = uR * uR / 2, f = x => mn(fmt(+x.toFixed(6)));
+    return {q: `Harten–Lax–van Leer (HLL) solver for ∂<sub>t</sub>u + ∂<sub>x</sub>f(u) = 0 with Burgers flux f(u) = u²/2. Left and right states u<sub>L</sub> = ${mn(uL)}, u<sub>R</sub> = ${mn(uR)}; wave speeds S<sub>L</sub> = ${mn(SL)} &lt; 0 &lt; S<sub>R</sub> = ${mn(SR)}. The single intermediate state is u<sub>HLL</sub> = (S<sub>R</sub>u<sub>R</sub> − S<sub>L</sub>u<sub>L</sub> + f<sub>L</sub> − f<sub>R</sub>)/(S<sub>R</sub> − S<sub>L</sub>). What is u<sub>HLL</sub>?`,
+      kind: 'num', ans,
+      work: `f<sub>L</sub> = ${f(fL)}, f<sub>R</sub> = ${f(fR)}. Numerator: ${mn(SR)}·${mn(uR)} − (${mn(SL)})·(${mn(uL)}) + ${f(fL)} − ${f(fR)} = ${f(SR * uR - SL * uL + fL - fR)}; denominator ${mn(SR)} − (${mn(SL)}) = ${mn(SR - SL)}; u<sub>HLL</sub> = ${f(ans)}.`};
+  },
+  'd-roe-velocity': () => {
+    const sq = [1, 2, 3, 4, 5];
+    let a, b, vL, vR, ans;
+    do {
+      a = pick(sq); b = pick(sq); vL = ri(-6, 6); vR = ri(-6, 6);
+      ans = (a * vL + b * vR) / (a + b);
+    } while (a === b || vL === vR || Math.abs(ans * 1e4 - Math.round(ans * 1e4)) > 1e-9);
+    const rL = a * a, rR = b * b, f = x => mn(fmt(+x.toFixed(6)));
+    return {q: `Roe-averaged velocity for the one-dimensional Euler equations: ṽ = (√ρ<sub>L</sub> v<sub>L</sub> + √ρ<sub>R</sub> v<sub>R</sub>)/(√ρ<sub>L</sub> + √ρ<sub>R</sub>). Left state ρ<sub>L</sub> = ${rL}, v<sub>L</sub> = ${mn(vL)}; right state ρ<sub>R</sub> = ${rR}, v<sub>R</sub> = ${mn(vR)}. What is ṽ?`,
+      kind: 'num', ans,
+      work: `√ρ<sub>L</sub> = ${a}, √ρ<sub>R</sub> = ${b}: ṽ = (${a}·${mn(vL)} + ${b}·${mn(vR)})/(${a} + ${b}) = ${mn(a * vL + b * vR)}/${a + b} = ${f(ans)}. (Weights are the square roots of the densities, not the densities.)`};
+  },
+  'd-davis-speed': () => {
+    let vL, cL, vR, cR, wantL, ans;
+    do {
+      vL = ri(-5, 5); cL = ri(1, 5); vR = ri(-5, 5); cR = ri(1, 5); wantL = Math.random() < 0.5;
+      ans = wantL ? Math.min(vL - cL, vR - cR) : Math.max(vL + cL, vR + cR);
+    } while ((wantL ? vL - cL === vR - cR : vL + cL === vR + cR));
+    return {q: `Davis wave speed estimates for the Harten–Lax–van Leer (HLL) solver: S<sub>L</sub> = min(v<sub>L</sub> − c<sub>s,L</sub>, v<sub>R</sub> − c<sub>s,R</sub>), S<sub>R</sub> = max(v<sub>L</sub> + c<sub>s,L</sub>, v<sub>R</sub> + c<sub>s,R</sub>). Left state v<sub>L</sub> = ${mn(vL)}, sound speed c<sub>s,L</sub> = ${cL}; right state v<sub>R</sub> = ${mn(vR)}, c<sub>s,R</sub> = ${cR}. What is ${wantL ? 'S<sub>L</sub>' : 'S<sub>R</sub>'}?`,
+      kind: 'num', ans,
+      work: wantL ? `v<sub>L</sub> − c<sub>s,L</sub> = ${mn(vL - cL)}, v<sub>R</sub> − c<sub>s,R</sub> = ${mn(vR - cR)}; S<sub>L</sub> = min = ${mn(ans)}.` : `v<sub>L</sub> + c<sub>s,L</sub> = ${mn(vL + cL)}, v<sub>R</sub> + c<sub>s,R</sub> = ${mn(vR + cR)}; S<sub>R</sub> = max = ${mn(ans)}.`};
   },
 };

@@ -1,7 +1,7 @@
 // Service worker for mobile.html only. Cache-first for the files listed in ASSETS; every other
 // request (the other pages in apps/) is left alone: no respondWith, so the browser handles it.
 // VERSION is stamped by build/build_selftest.py (hash of the bank + the cached files).
-const VERSION = '3051eb005e';
+const VERSION = '79c0ae1a32';
 const CACHE = 'fsm-mobile-' + VERSION;
 const ASSETS = ['mobile.html', 'selftest_bank.js', 'selftest_drills.js', 'manifest.webmanifest', 'apple-touch-icon.png'];
 const BASE = new URL('./', self.location).href;
